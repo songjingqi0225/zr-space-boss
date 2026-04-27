@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SPATIAL SITUATION DEMO</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <!-- Prefetch other pages -->
+  <link rel="prefetch" href="topics.html">
+  <link rel="prefetch" href="agent/index.html">
+  <link rel="prefetch" href="analyze.html">
+  <link rel="prefetch" href="generate.html">
+  <link rel="prefetch" href="topics.js">
+  <link rel="prefetch" href="topics.css">
+  <link rel="prefetch" href="agent/agent.js">
+  <link rel="prefetch" href="agent/style.css">
+  <!-- Preconnect to CDNs -->
+  <link rel="preconnect" href="https://d3js.org">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="preconnect" href="https://unpkg.com">
+</head>
+<body class="layer-dark">
+
+  <!-- TOP BAR -->
+  <div id="top-bar">
+    <button id="lang-btn" data-nav-extra onclick="toggleLang()">English</button>
+    <span id="top-time" data-nav-extra></span>
+    <span id="data-status" data-nav-extra style="margin-left:12px;color:#555;font-size:10px;"></span>
+  </div>
+  <script src="nav.js"></script>
+
+  <!-- 3D Generation Modal -->
+  <div id="modal-3d">
+    <div id="modal-inner">
+      <div id="modal-header">
+        <span>▶ 3D MODEL GENERATION — TRELLIS</span>
+        <button id="modal-close" onclick="closeModal()">✕</button>
+      </div>
+      <div id="modal-body">
+        <div id="modal-left">
+          <div id="upload-zone">
+            <input type="file" accept="image/*" onchange="onFileSelect(event)">
+            <div class="upload-icon">⬡</div>
+            <p>UPLOAD IMAGE<br>PNG / JPG / WEBP</p>
+          </div>
+          <img id="preview-img" alt="preview">
+          <button id="gen-submit" onclick="generate3d()" disabled>▶ GENERATE 3D</button>
+          <div id="gen-status">— AWAITING INPUT —</div>
+        </div>
+        <div id="modal-right">
+          <div id="viewer-placeholder">— 3D MODEL WILL APPEAR HERE —</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Actor Relationship Graph Modal -->
+  <div id="modal-graph" style="display:none">
+    <div id="graph-inner">
+      <div id="graph-header">
+        <span>▶ ACTOR RELATIONSHIP GRAPH</span>
+        <div id="graph-legend">
+          <span class="legend-item"><span class="legend-line" style="background:#ff2233"></span>ATTACK</span>
+          <span class="legend-item"><span class="legend-line" style="background:#ff8800"></span>NAVAL</span>
+          <span class="legend-item"><span class="legend-line" style="background:#4488ff"></span>DIPLOMATIC</span>
+          <span class="legend-item"><span class="legend-line" style="background:#52526a"></span>OTHER</span>
+        </div>
+        <button onclick="closeGraph()">✕</button>
+      </div>
+      <div id="graph-container"></div>
+    </div>
+  </div>
+
+  <div id="main">
+
+    <!-- LEFT: Events Log + Review -->
+    <div id="left-panel">
+      <div id="left-tabs">
+        <button class="left-tab active" data-tab="events" onclick="switchLeftTab('events')">
+          <span id="label-events">EVENTS</span>
+        </button>
+        <button class="left-tab" data-tab="pending" onclick="switchLeftTab('pending')">
+          PENDING <span id="pending-badge" class="badge" style="display:none">0</span>
+        </button>
+      </div>
+      <div id="tab-events" class="left-tab-pane">
+        <div id="event-list"></div>
+      </div>
+      <div id="tab-pending" class="left-tab-pane" style="display:none">
+        <div id="pending-actions">
+          <button id="approve-all-btn" onclick="approveAll()">✓ APPROVE ALL</button>
+          <button id="refresh-pending-btn" onclick="refreshData()">↻ FETCH NEW</button>
+        </div>
+        <div id="pending-list"></div>
+      </div>
+    </div>
+
+    <!-- CENTER: Map -->
+    <div id="map-panel">
+      <div id="map"></div>
+
+      <!-- Layer buttons float over map -->
+      <div id="layer-btns">
+        <button class="layer-btn active" data-layer="dark"      onclick="switchLayer('dark')">DARK</button>
+        <button class="layer-btn"        data-layer="satellite" onclick="switchLayer('satellite')">SAT</button>
+        <button class="layer-btn"        data-layer="terrain"   onclick="switchLayer('terrain')">TOPO</button>
+        <button class="layer-btn heat-btn" id="heat-btn" onclick="toggleHeatmap()">HEAT</button>
+        <button class="layer-btn graph-btn" onclick="openGraph()">GRAPH</button>
+      </div>
+
+      <!-- Location Search -->
+      <div id="search-box">
+        <input type="text" id="search-input" placeholder="SEARCH LOCATION..." autocomplete="off">
+        <div id="search-results"></div>
+      </div>
+
+      <!-- Playback bar -->
+      <div id="playback-bar">
+        <button id="play-btn" onclick="togglePlay()">▶ PLAY</button>
+        <input type="range" id="progress-bar" min="0" max="29" value="0" step="1">
+        <span id="playback-date">—</span>
+        <span id="playback-count">0 / —</span>
+        <button id="refresh-btn" onclick="refreshData()">↻ REFRESH</button>
+        <button id="export-btn" onclick="exportMap()">↓ EXPORT</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: Situation + Detail -->
+    <div id="right-panel">
+
+      <div class="panel-header" id="label-situation">▶ SITUATION STATUS</div>
+
+      <div id="summary-box">
+        <div class="section-label" id="label-overview">OVERVIEW</div>
+        <div id="summary-overview">Loading...</div>
+      </div>
+
+      <div class="section-block">
+        <div class="section-label" id="label-nodes">TOP NODES</div>
+        <div id="summary-nodes"></div>
+      </div>
+
+      <div class="section-block">
+        <div class="section-label" id="label-watch">WATCH POINTS</div>
+        <div id="summary-watch"></div>
+      </div>
+
+      <div class="panel-header" id="label-detail" style="margin-top:4px">▶ EVENT DETAIL</div>
+
+      <div id="event-detail-wrap">
+        <div id="event-detail">
+          <div class="no-select">— SELECT AN EVENT —</div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script src="config.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.4.0/model-viewer.min.js"></script>
+  <script src="app.js"></script>
+
+</body>
+</html>

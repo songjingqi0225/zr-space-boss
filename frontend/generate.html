@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3D GEN — SPATIAL SITUATION</title>
+  <script src="config.js"></script>
+  <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@3.4.0/dist/model-viewer.min.js"></script>
+  <!-- Prefetch other pages -->
+  <link rel="prefetch" href="index.html">
+  <link rel="prefetch" href="topics.html">
+  <link rel="prefetch" href="agent/index.html">
+  <link rel="preconnect" href="https://d3js.org">
+  <link rel="preconnect" href="https://unpkg.com">
+  <style>
+    :root {
+      --bg:        #05050a;
+      --surface:   #0a0a12;
+      --surface2:  #0e0e18;
+      --border:    #1a1a28;
+      --border-hi: #2a2a40;
+      --dim:       #32324a;
+      --muted:     #52526a;
+      --base:      #8a8aaa;
+      --bright:    #c0c0d8;
+      --white:     #e2e2f0;
+      --red:       #ff2233;
+      --red-glow:  rgba(255,34,51,0.1);
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+      background: var(--bg);
+      color: var(--base);
+      font-family: 'Courier New', Courier, monospace;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* TOP BAR */
+    #top-bar {
+      height: 40px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-hi);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 11px;
+      letter-spacing: 2.5px;
+      flex-shrink: 0;
+    }
+    #top-title { color: var(--white); font-weight: bold; letter-spacing: 3px; }
+    .nav-link {
+      background: transparent;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 10px;
+      padding: 3px 12px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      text-decoration: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .nav-link:hover { border-color: var(--base); color: var(--bright); }
+    .nav-link.active { border-color: var(--red); color: var(--red); }
+
+    /* MODE TABS */
+    #mode-tabs {
+      display: flex;
+      border-bottom: 1px solid var(--border-hi);
+      flex-shrink: 0;
+    }
+    .mode-tab {
+      flex: 1;
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 10px;
+      padding: 10px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      text-align: center;
+      transition: color 0.15s, border-color 0.15s;
+    }
+    .mode-tab:hover { color: var(--bright); }
+    .mode-tab.active {
+      color: var(--red);
+      border-bottom-color: var(--red);
+    }
+
+    /* MAIN */
+    #main {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* LEFT PANEL */
+    #left-panel {
+      width: 300px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border-hi);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .mode-content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 24px 20px;
+      gap: 16px;
+      overflow-y: auto;
+    }
+    .mode-content.hidden { display: none; }
+
+    .panel-label {
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--dim);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 4px;
+    }
+
+    #upload-zone {
+      border: 1px dashed var(--border-hi);
+      padding: 36px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+      position: relative;
+    }
+    #upload-zone:hover { border-color: var(--base); background: var(--surface2); }
+    #upload-zone input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+    .upload-icon { font-size: 32px; color: var(--dim); margin-bottom: 10px; }
+    #upload-zone p {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      line-height: 1.7;
+    }
+
+    #preview-img {
+      width: 100%;
+      aspect-ratio: 1;
+      object-fit: cover;
+      border: 1px solid var(--border-hi);
+      display: none;
+    }
+
+    #gen-submit {
+      background: transparent;
+      border: 1px solid var(--red);
+      color: var(--red);
+      font-family: inherit;
+      font-size: 11px;
+      padding: 10px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      width: 100%;
+      transition: background 0.15s, color 0.15s;
+    }
+    #gen-submit:hover:not(:disabled) {
+      background: var(--red-glow);
+      color: var(--white);
+    }
+    #gen-submit:disabled {
+      border-color: var(--border-hi);
+      color: var(--dim);
+      cursor: wait;
+    }
+
+    #gen-status {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-align: center;
+    }
+
+    #download-btn {
+      display: none;
+      background: transparent;
+      border: 1px solid var(--border-hi);
+      color: var(--base);
+      font-family: inherit;
+      font-size: 10px;
+      padding: 7px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      width: 100%;
+      text-decoration: none;
+      text-align: center;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    #download-btn:hover { border-color: var(--base); color: var(--bright); }
+
+    #model-select {
+      display: flex;
+      gap: 6px;
+    }
+    .model-opt {
+      flex: 1;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      font-size: 10px;
+      padding: 7px 6px;
+      cursor: pointer;
+      letter-spacing: 1px;
+      text-align: center;
+      transition: border-color 0.12s, color 0.12s;
+      user-select: none;
+    }
+    .model-opt input { display: none; }
+    .model-opt:hover { border-color: var(--base); color: var(--bright); }
+    .model-opt.active {
+      border-color: var(--red);
+      color: var(--bright);
+    }
+
+    #quality-select {
+      display: flex;
+      gap: 4px;
+    }
+    .quality-opt {
+      flex: 1;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      font-size: 9px;
+      padding: 6px 4px;
+      cursor: pointer;
+      letter-spacing: 1px;
+      text-align: center;
+      transition: border-color 0.12s, color 0.12s;
+      user-select: none;
+    }
+    .quality-opt input { display: none; }
+    .quality-opt:hover { border-color: var(--base); color: var(--bright); }
+    .quality-opt.active { border-color: var(--red); color: var(--bright); }
+
+    /* TERRAIN MODE */
+    #terrain-preview {
+      width: 100%;
+      aspect-ratio: 1;
+      border: 1px solid var(--border-hi);
+      display: none;
+      object-fit: cover;
+    }
+    #terrain-status {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1px;
+      text-align: center;
+    }
+    #terrain-submit {
+      background: transparent;
+      border: 1px solid var(--red);
+      color: var(--red);
+      font-family: inherit;
+      font-size: 11px;
+      padding: 10px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      width: 100%;
+      transition: background 0.15s, color 0.15s;
+    }
+    #terrain-submit:hover:not(:disabled) {
+      background: var(--red-glow);
+      color: var(--white);
+    }
+    #terrain-submit:disabled {
+      border-color: var(--border-hi);
+      color: var(--dim);
+      cursor: wait;
+    }
+
+    /* RIGHT: 3D VIEWER */
+    #viewer-panel {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      background: #888888;
+    }
+    #viewer-placeholder {
+      font-size: 10px;
+      color: var(--border-hi);
+      letter-spacing: 3px;
+      text-align: center;
+      line-height: 2;
+    }
+    model-viewer {
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      --progress-bar-color: #ff2233;
+    }
+
+  </style>
+</head>
+<body>
+
+  <div id="top-bar"></div>
+  <script src="nav.js"></script>
+
+  <div id="main">
+
+    <div id="left-panel">
+      <!-- Mode Tabs -->
+      <div id="mode-tabs">
+        <button class="mode-tab active" data-mode="object" onclick="switchMode('object')">⬡ 图生3D</button>
+        <button class="mode-tab" data-mode="terrain" onclick="switchMode('terrain')">⬡ 地形3D</button>
+        <button class="mode-tab" data-mode="text3d" onclick="switchMode('text3d')">⬡ 文生3D</button>
+      </div>
+
+      <!-- 物体模式（原有功能） -->
+      <div id="object-mode" class="mode-content">
+        <div>
+          <div class="panel-label">INPUT IMAGE</div>
+          <div id="upload-zone">
+            <input type="file" accept="image/*" onchange="onFileSelect(event)">
+            <div class="upload-icon">⬡</div>
+            <p>CLICK TO UPLOAD<br>PNG / JPG / WEBP</p>
+          </div>
+        </div>
+
+        <img id="preview-img" alt="preview">
+
+        <div>
+          <div class="panel-label">MODEL</div>
+          <div id="model-select">
+            <label class="model-opt active">
+              <input type="radio" name="model" value="trellis" checked>
+              峥嵘 1.0
+            </label>
+            <label class="model-opt">
+              <input type="radio" name="model" value="triposg">
+              峥嵘 2.0
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel-label">QUALITY</div>
+          <div id="quality-select">
+            <label class="quality-opt" data-preset="fast">
+              <input type="radio" name="quality" value="fast">
+              FAST
+            </label>
+            <label class="quality-opt active" data-preset="balanced">
+              <input type="radio" name="quality" value="balanced" checked>
+              BALANCED
+            </label>
+            <label class="quality-opt" data-preset="high">
+              <input type="radio" name="quality" value="high">
+              HIGH
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel-label">GENERATION</div>
+          <button id="gen-submit" onclick="generate3d()" disabled>▶ GENERATE 3D</button>
+        </div>
+
+        <div id="gen-status">— AWAITING INPUT —</div>
+
+        <a id="download-btn" download="model.glb">↓ DOWNLOAD .GLB</a>
+      </div>
+
+      <!-- 场地模式（新功能） -->
+      <div id="terrain-mode" class="mode-content hidden">
+        <div>
+          <div class="panel-label">卫星截图</div>
+          <div id="terrain-upload-zone" style="border:1px dashed var(--border-hi);padding:36px 16px;text-align:center;cursor:pointer;position:relative;transition:border-color 0.15s">
+            <input type="file" accept="image/*" onchange="onTerrainFileSelect(event)" style="position:absolute;inset:0;opacity:0;cursor:pointer">
+            <div class="upload-icon">⬡</div>
+            <p style="font-size:10px;color:var(--muted);letter-spacing:1px;line-height:1.7">上传卫星截图<br>或从 RECON 页面跳转</p>
+          </div>
+        </div>
+
+        <img id="terrain-preview" alt="preview">
+
+        <div>
+          <div class="panel-label">生成 3D 沙盘</div>
+          <button id="terrain-submit" onclick="generateTerrain()" disabled>▶ 生成 3D 沙盘</button>
+        </div>
+
+        <div id="terrain-status">— 等待输入 —</div>
+      </div>
+
+      <!-- 文生3D模式 -->
+      <div id="text3d-mode" class="mode-content hidden">
+        <div>
+          <div class="panel-label">场景描述</div>
+          <textarea id="text3d-input" rows="4" placeholder="描述你想生成的3D模型，如：一座中式寺庙，红色柱子，飞檐翘角，周围有松树..." style="width:100%;background:rgba(10,10,18,0.8);border:1px solid var(--border-hi);color:var(--base);font-family:inherit;font-size:11px;padding:12px;resize:vertical;line-height:1.6;box-sizing:border-box"></textarea>
+        </div>
+
+        <div>
+          <div class="panel-label">3D引擎</div>
+          <div id="text3d-model-select" style="display:flex;gap:6px">
+            <label class="model-opt active">
+              <input type="radio" name="text3d-model" value="trellis" checked>
+              峥嵘 1.0
+            </label>
+            <label class="model-opt">
+              <input type="radio" name="text3d-model" value="triposg">
+              峥嵘 2.0
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <div class="panel-label">生成</div>
+          <button id="text3d-submit" onclick="generateText3D()" style="background:transparent;border:1px solid var(--red);color:var(--red);font-family:inherit;font-size:11px;padding:10px;cursor:pointer;letter-spacing:2px;width:100%;transition:background 0.15s">▶ 生成3D模型</button>
+        </div>
+
+        <div id="text3d-status" style="font-size:10px;color:var(--muted);letter-spacing:1px;text-align:center">— 输入描述后点击生成 —</div>
+
+        <div id="text3d-progress" style="display:none">
+          <div style="font-size:9px;color:var(--dim);letter-spacing:1px;margin-bottom:4px" id="text3d-step">Step 1/2: 生成图片</div>
+          <div style="height:4px;background:var(--border);border-radius:2px;overflow:hidden">
+            <div id="text3d-bar" style="height:100%;width:0%;background:var(--red);transition:width 0.3s"></div>
+          </div>
+        </div>
+
+        <img id="text3d-preview" alt="AI生成图片" style="width:100%;aspect-ratio:1;object-fit:cover;border:1px solid var(--border-hi);display:none">
+
+        <a id="text3d-download" download="model.glb" style="display:none;background:transparent;border:1px solid var(--border-hi);color:var(--base);font-family:inherit;font-size:10px;padding:7px;cursor:pointer;letter-spacing:2px;width:100%;text-decoration:none;text-align:center">↓ 下载 .GLB</a>
+      </div>
+    </div>
+
+    <div id="viewer-panel">
+      <div id="viewer-placeholder">
+        — UPLOAD AN IMAGE —<br>— AND CLICK GENERATE —
+      </div>
+    </div>
+
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <script>
+    // API 由 config.js 提供
+    let selectedFile = null;
+
+    // ── 模式切换 ──
+    function switchMode(mode) {
+      document.querySelectorAll('.mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+      document.getElementById('object-mode').classList.toggle('hidden', mode !== 'object');
+      document.getElementById('terrain-mode').classList.toggle('hidden', mode !== 'terrain');
+      document.getElementById('text3d-mode').classList.toggle('hidden', mode !== 'text3d');
+    }
+
+    // URL 参数：从 RECON 跳过来带图片
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('mode') === 'terrain') {
+      switchMode('terrain');
+    }
+
+    // 模型选择高亮
+    document.querySelectorAll('.model-opt input').forEach(radio => {
+      radio.addEventListener('change', () => {
+        document.querySelectorAll('.model-opt').forEach(l => l.classList.remove('active'));
+        radio.parentElement.classList.add('active');
+      });
+    });
+
+    // 质量预设高亮
+    document.querySelectorAll('.quality-opt input').forEach(radio => {
+      radio.addEventListener('change', () => {
+        document.querySelectorAll('.quality-opt').forEach(l => l.classList.remove('active'));
+        radio.parentElement.classList.add('active');
+      });
+    });
+
+    const PRESETS = {
+      fast:     { ss_sampling_steps: 12, slat_sampling_steps: 12, texture_size: 1024 },
+      balanced: { ss_sampling_steps: 16, slat_sampling_steps: 16, texture_size: 1024 },
+      high:     { ss_sampling_steps: 20, slat_sampling_steps: 20, texture_size: 2048 },
+    };
+
+    function onFileSelect(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      selectedFile = file;
+
+      const preview = document.getElementById('preview-img');
+      preview.src = URL.createObjectURL(file);
+      preview.style.display = 'block';
+      document.getElementById('upload-zone').querySelector('p').textContent = file.name;
+      document.getElementById('gen-submit').disabled = false;
+      document.getElementById('gen-status').textContent = '— READY —';
+      document.getElementById('download-btn').style.display = 'none';
+    }
+
+    async function generate3d() {
+      if (!selectedFile) return;
+      const btn = document.getElementById('gen-submit');
+      const status = document.getElementById('gen-status');
+      const viewer = document.getElementById('viewer-panel');
+
+      btn.disabled = true;
+      status.textContent = '▶ UPLOADING...';
+
+      const model = document.querySelector('input[name="model"]:checked').value;
+      const quality = document.querySelector('input[name="quality"]:checked').value;
+      const form = new FormData();
+      form.append('file', selectedFile);
+      form.append('model', model);
+      form.append('quality', quality);
+
+      try {
+        status.textContent = '▶ GENERATING... (30–90s)';
+
+        const res = await fetch(`${API}/generate3d`, { method: 'POST', body: form });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+
+        status.textContent = '✓ COMPLETE';
+
+        const placeholder = document.getElementById('viewer-placeholder');
+        if (placeholder) placeholder.remove();
+
+        const mv = document.createElement('model-viewer');
+        mv.setAttribute('src', data.model_url);
+        mv.setAttribute('auto-rotate', '');
+        mv.setAttribute('camera-controls', '');
+        mv.setAttribute('shadow-intensity', '0.4');
+        mv.style.width = '100%';
+        mv.style.height = '100%';
+        viewer.appendChild(mv);
+
+        const dl = document.getElementById('download-btn');
+        dl.href = data.model_url;
+        dl.style.display = 'block';
+
+        btn.disabled = false;
+      } catch (e) {
+        status.textContent = '✕ ERROR: ' + (e.message || 'unknown');
+        btn.disabled = false;
+      }
+    }
+
+    // ═══════════════════════════════════════
+    // 场地模式
+    // ═══════════════════════════════════════
+    let terrainFile = null;
+    let terrainBase64 = null;
+
+    function onTerrainFileSelect(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      terrainFile = file;
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        terrainBase64 = ev.target.result;
+        const preview = document.getElementById('terrain-preview');
+        preview.src = terrainBase64;
+        preview.style.display = 'block';
+        document.getElementById('terrain-submit').disabled = false;
+        document.getElementById('terrain-status').textContent = '— 就绪 —';
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function generateTerrain() {
+      if (!terrainBase64) return;
+
+      const btn = document.getElementById('terrain-submit');
+      const status = document.getElementById('terrain-status');
+      btn.disabled = true;
+      status.textContent = '▶ 正在估算深度... (10-30s)';
+
+      try {
+        // 1. 调后端深度估算
+        const res = await fetch(`${API}/depth`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image: terrainBase64 }),
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+
+        status.textContent = '▶ 正在生成 3D 沙盘...';
+
+        // 2. 加载深度图和原图
+        const [depthImg, texImg] = await Promise.all([
+          loadImage(data.depth_url),
+          loadImage(terrainBase64),
+        ]);
+
+        // 3. Three.js 渲染 3D 沙盘
+        renderTerrain3D(depthImg, texImg);
+
+        status.textContent = '✓ 完成 — 拖拽旋转查看';
+        btn.disabled = false;
+
+      } catch (e) {
+        status.textContent = '✕ 失败: ' + (e.message || 'unknown');
+        btn.disabled = false;
+      }
+    }
+
+    function loadImage(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    function renderTerrain3D(depthImg, texImg) {
+      const container = document.getElementById('viewer-panel');
+      // 清空旧内容
+      container.innerHTML = '';
+
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+
+      // Three.js 场景
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x0a0a12);
+
+      const camera = new THREE.PerspectiveCamera(50, width / height, 0.1, 1000);
+      camera.position.set(0, 3, 4);
+      camera.lookAt(0, 0, 0);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(width, height);
+      renderer.setPixelRatio(window.devicePixelRatio);
+      container.appendChild(renderer.domElement);
+
+      // 轨道控制
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.08;
+      controls.maxPolarAngle = Math.PI / 2.1;
+
+      // 从深度图读取高度数据
+      const canvas = document.createElement('canvas');
+      const seg = 128;  // 网格精度
+      canvas.width = seg;
+      canvas.height = seg;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(depthImg, 0, 0, seg, seg);
+      const depthData = ctx.getImageData(0, 0, seg, seg).data;
+
+      // 创建平面网格（XY 平面，Z=0）
+      const geometry = new THREE.PlaneGeometry(5, 5, seg - 1, seg - 1);
+
+      // 先旋转成水平（XZ 平面），再改高度
+      geometry.rotateX(-Math.PI / 2);
+
+      const vertices = geometry.attributes.position.array;
+
+      // 根据深度图调整 Y 轴（高度）
+      const heightScale = 0.8;
+      for (let i = 0; i < seg; i++) {
+        for (let j = 0; j < seg; j++) {
+          const pixelIdx = (i * seg + j) * 4;
+          const depthValue = depthData[pixelIdx] / 255;
+          const vertIdx = (i * seg + j) * 3;
+          vertices[vertIdx + 1] = depthValue * heightScale;  // Y = 高度
+        }
+      }
+
+      geometry.computeVertexNormals();
+
+      // 贴卫星纹理
+      const texCanvas = document.createElement('canvas');
+      texCanvas.width = 1024;
+      texCanvas.height = 1024;
+      const texCtx = texCanvas.getContext('2d');
+      texCtx.drawImage(texImg, 0, 0, 1024, 1024);
+      const texture = new THREE.CanvasTexture(texCanvas);
+
+      const material = new THREE.MeshStandardMaterial({
+        map: texture,
+        roughness: 0.9,
+        metalness: 0.0,
+      });
+
+      const mesh = new THREE.Mesh(geometry, material);
+      scene.add(mesh);
+
+      // 灯光
+      const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+      scene.add(ambient);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+      dirLight.position.set(3, 5, 3);
+      scene.add(dirLight);
+
+      // 渲染循环
+      function animate() {
+        requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      animate();
+
+      // 响应窗口大小变化
+      window.addEventListener('resize', () => {
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+      });
+    }
+
+    // ═══════════════════════════════════════
+    // 文生3D模式
+    // ═══════════════════════════════════════
+
+    // Model selector highlighting
+    document.querySelectorAll('#text3d-model-select .model-opt input').forEach(radio => {
+      radio.addEventListener('change', () => {
+        document.querySelectorAll('#text3d-model-select .model-opt').forEach(l => l.classList.remove('active'));
+        radio.parentElement.classList.add('active');
+      });
+    });
+
+    async function generateText3D() {
+      const text = document.getElementById('text3d-input').value.trim();
+      if (!text) return;
+
+      const btn = document.getElementById('text3d-submit');
+      const status = document.getElementById('text3d-status');
+      const progress = document.getElementById('text3d-progress');
+      const step = document.getElementById('text3d-step');
+      const bar = document.getElementById('text3d-bar');
+      const preview = document.getElementById('text3d-preview');
+      const viewer = document.getElementById('viewer-panel');
+      const model = document.querySelector('input[name="text3d-model"]:checked').value;
+
+      btn.disabled = true;
+      status.style.display = 'none';
+      progress.style.display = 'block';
+      preview.style.display = 'none';
+
+      try {
+        // Step 1: Text → Image
+        step.textContent = 'Step 1/2: 文字生成图片...';
+        bar.style.width = '20%';
+
+        const imgRes = await fetch(`${API}/text-to-3d/image`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: text }),
+        });
+        if (!imgRes.ok) throw new Error(await imgRes.text());
+        const imgData = await imgRes.json();
+
+        bar.style.width = '50%';
+        preview.src = imgData.image_url;
+        preview.style.display = 'block';
+
+        // Step 2: Image → 3D
+        step.textContent = 'Step 2/2: 图片生成3D模型... (30-90秒)';
+        bar.style.width = '60%';
+
+        const res = await fetch(`${API}/text-to-3d/generate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ image_url: imgData.image_url, model }),
+        });
+        if (!res.ok) throw new Error(await res.text());
+        const data = await res.json();
+
+        bar.style.width = '100%';
+        step.textContent = '✓ 生成完成';
+
+        // Show 3D model
+        const placeholder = document.getElementById('viewer-placeholder');
+        if (placeholder) placeholder.remove();
+
+        // Remove old model-viewer if exists
+        const oldMv = viewer.querySelector('model-viewer');
+        if (oldMv) oldMv.remove();
+
+        const mv = document.createElement('model-viewer');
+        mv.setAttribute('src', data.model_url);
+        mv.setAttribute('auto-rotate', '');
+        mv.setAttribute('camera-controls', '');
+        mv.setAttribute('shadow-intensity', '0.4');
+        mv.style.width = '100%';
+        mv.style.height = '100%';
+        viewer.appendChild(mv);
+
+        // Download button
+        const dl = document.getElementById('text3d-download');
+        dl.href = data.model_url;
+        dl.style.display = 'block';
+
+      } catch (e) {
+        step.textContent = '✕ 失败: ' + (e.message || 'unknown').substring(0, 100);
+        bar.style.width = '0%';
+      }
+
+      btn.disabled = false;
+    }
+
+    // URL param: text3d mode
+    if (urlParams.get('mode') === 'text3d') {
+      switchMode('text3d');
+    }
+  </script>
+</body>
+</html>

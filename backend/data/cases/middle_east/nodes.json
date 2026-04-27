@@ -1,0 +1,41 @@
+[
+  {
+    "node_id": "node_1",
+    "node_name": "Tehran",
+    "node_name_zh": "伊朗德黑兰",
+    "node_type": "city",
+    "country": "Iran",
+    "latitude": 35.6892,
+    "longitude": 51.3890,
+    "importance_level": "critical",
+    "description": "德黑兰是伊朗军政核心和战略中枢",
+    "description_en": "Tehran is Iran's military-political core and strategic center of gravity.",
+    "mention_count": 6
+  },
+  {
+    "node_id": "node_2",
+    "node_name": "Tel Aviv",
+    "node_name_zh": "以色列特拉维夫",
+    "node_type": "city",
+    "country": "Israel",
+    "latitude": 32.0853,
+    "longitude": 34.7818,
+    "importance_level": "high",
+    "description": "特拉维夫是以色列军政经济核心，且战略上无纵深易打击。",
+    "description_en": "Tel Aviv is Israel's military, political and economic core, with minimal strategic depth.",
+    "mention_count": 3
+  },
+  {
+    "node_id": "node_3",
+    "node_name": "Dubai",
+    "node_name_zh": "阿联酋迪拜",
+    "node_type": "city",
+    "country": "UAE",
+    "latitude": 25.2048,
+    "longitude": 55.2708,
+    "importance_level": "medium",
+    "description": "迪拜是美军中东枢纽和以色列盟友，打击价值极高。",
+    "description_en": "Dubai serves as a US military hub in the Middle East and a key Israeli ally, making it a high-value target.",
+    "mention_count": 2
+  }
+]

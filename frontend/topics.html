@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>战略推演 — 峥嵘空间智能决策系统</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="topics.css">
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="config.js"></script>
+  <!-- Prefetch other pages -->
+  <link rel="prefetch" href="index.html">
+  <link rel="prefetch" href="agent/index.html">
+  <link rel="prefetch" href="analyze.html">
+  <link rel="prefetch" href="app.js">
+  <link rel="prefetch" href="agent/agent.js">
+  <link rel="prefetch" href="agent/style.css">
+  <!-- Preconnect to CDNs -->
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+</head>
+<body>
+
+  <div id="top-bar">
+    <button id="topic-lang-btn" data-nav-extra onclick="toggleTopicLang()" style="background:transparent;border:1px solid #2a2a40;color:#52526a;font-family:inherit;font-size:10px;padding:3px 12px;cursor:pointer;letter-spacing:2px">English</button>
+  </div>
+  <script src="nav.js"></script>
+
+  <div id="topics-main">
+
+    <!-- LEFT SIDEBAR: Topic list + Data overview -->
+    <div id="topics-left">
+      <div id="topics-left-tabs">
+        <button class="tl-tab active" data-tab="topics" onclick="switchTopicsTab('topics')">专题列表</button>
+        <button class="tl-tab" data-tab="data" onclick="switchTopicsTab('data')">数据总览</button>
+        <button class="tl-tab" data-tab="whatif" onclick="switchTopicsTab('whatif')">What-If</button>
+      </div>
+
+      <div id="tl-pane-topics" style="display:flex;flex-direction:column;flex:1;overflow-y:auto">
+        <div id="topic-list"></div>
+
+        <div id="new-topic-form">
+          <input id="new-topic-name" type="text" placeholder="专题名称（如：美伊冲突）">
+          <input id="new-topic-keywords" type="text" placeholder="关键词，逗号分隔（如：伊朗,以色列,导弹）">
+          <button id="create-topic-btn" onclick="createTopic()">+ 新建专题</button>
+        </div>
+
+        <div class="topics-section-title" id="t-label-scores" style="margin-top:16px">模型表现</div>
+        <div id="model-scores"></div>
+      </div>
+
+      <!-- Data overview pane -->
+      <div id="tl-pane-data" style="display:none">
+        <div id="data-overview-panel">
+          <div class="do-section"><div class="do-title">事件库</div><div id="do-events"></div></div>
+          <div class="do-section"><div class="do-title">质量分布</div><div id="do-quality"></div></div>
+          <div class="do-section"><div class="do-title">来源分布</div><div id="do-sources"></div></div>
+          <div class="do-section"><div class="do-title">类型分布</div><div id="do-types"></div></div>
+          <div class="do-section"><div class="do-title">时间覆盖</div><div id="do-timerange"></div></div>
+          <div class="do-section"><div class="do-title">系统计数</div><div id="do-counts"></div></div>
+          <div class="do-section"><div class="do-title">最近入库</div><div id="do-recent"></div></div>
+        </div>
+      </div>
+
+      <!-- What-If pane -->
+      <div id="tl-pane-whatif" style="display:none;flex-direction:column;flex:1;overflow-y:auto;padding:12px">
+        <div class="wi-input-section">
+          <div class="wi-label">假设条件</div>
+          <textarea id="wi-condition" rows="3" placeholder="例：如果伊朗封锁霍尔木兹海峡..."></textarea>
+          <div class="wi-label" style="margin-top:10px">推演模型</div>
+          <div id="wi-model-select"></div>
+          <button id="wi-run-btn" onclick="runWhatIf()">▶ 开始推演</button>
+        </div>
+        <div id="wi-history">
+          <div class="wi-label" style="margin-top:12px">推演历史</div>
+          <div id="wi-history-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div id="topics-right">
+
+      <div id="topic-empty">
+        <div class="empty-hint" id="t-label-empty">← 选择或新建一个专题</div>
+      </div>
+
+      <div id="topic-detail" style="display:none">
+
+        <!-- HEADER BAR -->
+        <div id="topic-header">
+          <div id="topic-header-left">
+            <div id="topic-title"></div>
+            <div id="topic-meta"></div>
+          </div>
+          <div id="topic-actions">
+            <button id="goto-intel-btn" onclick="gotoIntel()">▶ 前往研判</button>
+            <button id="scan-btn" onclick="runScan()">▶ 扫描信号</button>
+            <span class="action-sep"></span>
+            <div id="topic-model-select"></div>
+            <button id="predict-btn" onclick="runPrediction()">▶ 深度预测</button>
+            <span class="action-sep"></span>
+            <button id="video-btn" onclick="generateVideo()">▶ 生成视频</button>
+            <button id="delete-topic-btn" onclick="deleteTopic()">删除</button>
+          </div>
+        </div>
+
+        <!-- HERO SECTION: Probability + Current Status -->
+        <div id="topic-hero">
+          <div id="hero-prob">
+            <div id="hero-prob-value">—</div>
+            <div id="hero-prob-label">当前概率</div>
+            <div id="hero-prob-direction"></div>
+          </div>
+          <div id="hero-curve">
+            <div id="prob-curve-container"></div>
+          </div>
+        </div>
+
+        <!-- TWO COLUMN LAYOUT -->
+        <div id="topic-columns">
+
+          <!-- LEFT COLUMN: Timeline + Signals -->
+          <div id="topic-col-left">
+            <div class="col-section">
+              <div class="col-section-title" id="t-label-timeline">时间轴</div>
+              <div id="timeline-container"></div>
+            </div>
+            <div class="col-section">
+              <div class="col-section-title" id="t-label-signals">发现的信号</div>
+              <div id="signal-list"></div>
+            </div>
+            <div class="col-section">
+              <div class="col-section-title" id="t-label-related">相关研判</div>
+              <div id="related-analyses"></div>
+            </div>
+          </div>
+
+          <!-- RIGHT COLUMN: Predictions + Evolution -->
+          <div id="topic-col-right">
+            <div class="col-section">
+              <div class="col-section-title" id="t-label-predictions">预测记录</div>
+              <div id="prediction-list"></div>
+            </div>
+            <div class="col-section">
+              <div class="col-section-title" id="t-label-retrospect">模型自省</div>
+              <div id="retrospect-summary"></div>
+            </div>
+            <div class="col-section">
+              <div class="col-section-title" id="t-label-evolution">系统进化</div>
+              <div id="evolution-panel">
+                <div id="evolution-accuracy"></div>
+                <div id="evolution-log"></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- What-If Result Panel (hidden by default, shown after running what-if) -->
+        <div id="wi-result-panel" style="display:none">
+          <div id="wi-result-header">
+            <div id="wi-result-condition"></div>
+            <button onclick="closeWhatIf()">✕ 关闭</button>
+          </div>
+          <div id="wi-result-body">
+            <div id="wi-direct-impacts">
+              <div class="wi-section-title">直接影响</div>
+              <div id="wi-direct-list"></div>
+            </div>
+            <div id="wi-cascade-impacts">
+              <div class="wi-section-title">连锁反应</div>
+              <div id="wi-cascade-list"></div>
+            </div>
+            <div id="wi-timeline-section">
+              <div class="wi-section-title">推演时间线</div>
+              <div id="wi-timeline-list"></div>
+            </div>
+            <div id="wi-topic-impacts">
+              <div class="wi-section-title">专题概率变化</div>
+              <div id="wi-topic-impact-list"></div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Video generation modal -->
+  <div id="video-modal" style="display:none">
+    <div id="video-modal-inner">
+      <div id="video-modal-header">
+        <span>▶ 预测视频生成</span>
+        <button onclick="closeVideoModal()">✕</button>
+      </div>
+      <div id="video-modal-body">
+        <div id="video-status">准备生成...</div>
+        <div id="video-progress"><div id="video-progress-bar"></div></div>
+        <div id="video-preview"></div>
+        <div id="video-actions" style="display:none">
+          <a id="video-download" class="video-dl-btn" download>↓ 下载视频</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="topics.js"></script>
+</body>
+</html>

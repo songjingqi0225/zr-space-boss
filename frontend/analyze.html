@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RECON — SPATIAL SITUATION</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <!-- Prefetch other pages -->
+  <link rel="prefetch" href="index.html">
+  <link rel="prefetch" href="topics.html">
+  <link rel="prefetch" href="agent/index.html">
+  <link rel="preconnect" href="https://d3js.org">
+  <style>
+    :root {
+      --bg:        #05050a;
+      --surface:   #0a0a12;
+      --surface2:  #0e0e18;
+      --border:    #1a1a28;
+      --border-hi: #2a2a40;
+      --dim:       #32324a;
+      --muted:     #52526a;
+      --base:      #8a8aaa;
+      --bright:    #c0c0d8;
+      --white:     #e2e2f0;
+      --red:       #ff2233;
+      --orange:    #ff6600;
+      --blue:      #4488ff;
+      --red-glow:  rgba(255,34,51,0.12);
+    }
+
+    * { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--base);
+      font-family: 'Courier New', Courier, monospace;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── TOP BAR ── */
+    #top-bar {
+      height: 40px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border-hi);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      font-size: 11px;
+      letter-spacing: 2.5px;
+      flex-shrink: 0;
+    }
+    #top-title { color: var(--white); font-weight: bold; letter-spacing: 3px; }
+    .nav-link {
+      background: transparent;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 10px;
+      padding: 3px 12px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      text-decoration: none;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    .nav-link:hover { border-color: var(--base); color: var(--bright); }
+    .nav-link.active { border-color: var(--red); color: var(--red); }
+
+    /* ── MAIN ── */
+    #main {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── MAP AREA ── */
+    #map-area {
+      flex: 1;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+    #recon-map {
+      flex: 1;
+      width: 100%;
+    }
+    .leaflet-container { background: var(--bg) !important; }
+
+    /* ── BOTTOM BAR ── */
+    #bottom-bar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      background: var(--surface);
+      border-top: 1px solid var(--border-hi);
+      font-size: 10px;
+      color: var(--muted);
+      flex-shrink: 0;
+      letter-spacing: 1px;
+    }
+    #bounds-info { flex: 1; color: var(--dim); }
+    #bounds-info span { color: var(--base); }
+    #capture-btn {
+      background: transparent;
+      border: 1px solid var(--red);
+      color: var(--red);
+      font-family: inherit;
+      font-size: 11px;
+      padding: 5px 18px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      transition: background 0.15s, color 0.15s;
+    }
+    #capture-btn:hover { background: var(--red-glow); color: var(--white); }
+    #capture-btn:disabled { border-color: var(--border-hi); color: var(--dim); cursor: not-allowed; }
+    #export-sat-btn {
+      background: transparent;
+      border: 1px solid var(--border-hi);
+      color: var(--dim);
+      font-family: inherit;
+      font-size: 10px;
+      padding: 5px 14px;
+      cursor: pointer;
+      letter-spacing: 1.5px;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    #export-sat-btn:hover:not(:disabled) { border-color: var(--base); color: var(--bright); }
+    #export-sat-btn:disabled { cursor: not-allowed; opacity: 0.4; }
+    #draw-btn {
+      background: transparent;
+      border: 1px solid var(--blue);
+      color: var(--blue);
+      font-family: inherit;
+      font-size: 10px;
+      padding: 5px 14px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      transition: background 0.15s;
+    }
+    #draw-btn:hover { background: rgba(68,136,255,0.1); }
+    #draw-btn.active { background: rgba(68,136,255,0.15); color: var(--white); }
+
+    /* ── RIGHT PANEL ── */
+    #right-panel {
+      width: 320px;
+      background: var(--surface);
+      border-left: 1px solid var(--border-hi);
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 9px 14px;
+      font-size: 9px;
+      letter-spacing: 3px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      background: var(--surface2);
+      flex-shrink: 0;
+    }
+
+    /* ── MODEL SELECT ── */
+    #model-section {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .section-label {
+      font-size: 8px;
+      letter-spacing: 3px;
+      color: var(--dim);
+      margin-bottom: 8px;
+    }
+    #model-row {
+      display: flex;
+      gap: 4px;
+    }
+    .model-opt {
+      flex: 1;
+      text-align: center;
+      padding: 6px 4px;
+      font-size: 9px;
+      letter-spacing: 1px;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      cursor: pointer;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .model-opt:hover { border-color: var(--base); color: var(--bright); }
+    .model-opt.active { border-color: var(--red); color: var(--bright); }
+    .model-opt.disabled { opacity: 0.3; cursor: not-allowed; }
+
+    /* ── ANALYSIS RESULT ── */
+    #result-section {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+    }
+
+    .result-block {
+      margin-bottom: 16px;
+    }
+    .result-block-title {
+      font-size: 8px;
+      letter-spacing: 3px;
+      color: var(--dim);
+      margin-bottom: 8px;
+    }
+    .result-content {
+      font-size: 11px;
+      color: var(--base);
+      line-height: 1.7;
+      border-left: 2px solid var(--border-hi);
+      padding-left: 10px;
+    }
+
+    .facility-tag {
+      display: inline-block;
+      border: 1px solid var(--border-hi);
+      padding: 3px 8px;
+      font-size: 9px;
+      color: var(--base);
+      margin: 3px 3px 0 0;
+      letter-spacing: 1px;
+      background: var(--surface2);
+    }
+
+    .confidence-bar {
+      height: 3px;
+      background: var(--border-hi);
+      margin-top: 8px;
+      position: relative;
+    }
+    .confidence-fill {
+      height: 100%;
+      background: var(--red);
+      transition: width 0.5s;
+    }
+    .confidence-label {
+      font-size: 9px;
+      color: var(--dim);
+      margin-top: 4px;
+      letter-spacing: 1px;
+    }
+
+    .no-result {
+      color: var(--border-hi);
+      font-size: 10px;
+      letter-spacing: 3px;
+      text-align: center;
+      margin-top: 40px;
+    }
+
+    /* ── PIN BUTTON ── */
+    #pin-btn {
+      background: transparent;
+      border: 1px solid var(--orange);
+      color: var(--orange);
+      font-family: inherit;
+      font-size: 10px;
+      padding: 5px 14px;
+      cursor: pointer;
+      letter-spacing: 2px;
+      transition: background 0.15s;
+    }
+    #pin-btn:hover { background: rgba(255,102,0,0.1); }
+    #pin-btn.active { background: rgba(255,102,0,0.15); color: var(--white); }
+
+    /* ── PIN FORM (popup on map) ── */
+    #pin-form {
+      display: none;
+      position: absolute;
+      z-index: 1003;
+      background: rgba(5,5,10,0.95);
+      border: 1px solid var(--border-hi);
+      padding: 12px;
+      width: 220px;
+      backdrop-filter: blur(6px);
+    }
+    #pin-form input, #pin-form select {
+      width: 100%;
+      background: var(--surface2);
+      border: 1px solid var(--border-hi);
+      color: var(--bright);
+      font-family: inherit;
+      font-size: 10px;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+      outline: none;
+      letter-spacing: 1px;
+    }
+    #pin-form select { cursor: pointer; }
+    #pin-form-btns {
+      display: flex;
+      gap: 6px;
+    }
+    #pin-form-btns button {
+      flex: 1;
+      background: transparent;
+      border: 1px solid var(--border-hi);
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 9px;
+      padding: 5px;
+      cursor: pointer;
+      letter-spacing: 1px;
+    }
+    #pin-form-btns button.confirm {
+      border-color: var(--orange);
+      color: var(--orange);
+    }
+    #pin-form-btns button:hover { color: var(--bright); }
+
+    /* ── PIN LIST ── */
+    .pin-item {
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--base);
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+    .pin-item:hover { background: var(--surface2); }
+    .pin-item-info { flex: 1; overflow: hidden; }
+    .pin-item-name { letter-spacing: 0.5px; }
+    .pin-item-type {
+      font-size: 8px;
+      color: var(--dim);
+      letter-spacing: 1px;
+      margin-top: 2px;
+    }
+    .pin-delete {
+      background: transparent;
+      border: none;
+      color: var(--dim);
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 6px;
+      transition: color 0.12s;
+    }
+    .pin-delete:hover { color: var(--red); }
+    .pin-type-tag {
+      display: inline-block;
+      font-size: 7px;
+      letter-spacing: 1px;
+      padding: 1px 4px;
+      margin-right: 6px;
+      border: 1px solid var(--orange);
+      color: var(--orange);
+      vertical-align: middle;
+    }
+
+    /* ── HISTORY ── */
+    #history-section {
+      border-top: 1px solid var(--border);
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .history-item {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      font-size: 10px;
+      color: var(--muted);
+      transition: background 0.1s;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+    }
+    .history-item:hover { background: var(--surface2); }
+    .history-time { color: var(--dim); font-size: 9px; }
+
+    /* ── SEARCH BOX ── */
+    #search-box {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 1002;
+      width: 260px;
+    }
+    #search-input {
+      width: 100%;
+      background: rgba(5,5,10,0.9);
+      border: 1px solid var(--border-hi);
+      color: var(--bright);
+      font-family: inherit;
+      font-size: 10px;
+      padding: 7px 10px;
+      letter-spacing: 1.5px;
+      outline: none;
+      backdrop-filter: blur(4px);
+      transition: border-color 0.15s;
+    }
+    #search-input::placeholder { color: var(--dim); letter-spacing: 2px; }
+    #search-input:focus { border-color: var(--base); }
+    #search-results {
+      display: none;
+      background: rgba(5,5,10,0.95);
+      border: 1px solid var(--border-hi);
+      border-top: none;
+      max-height: 240px;
+      overflow-y: auto;
+      backdrop-filter: blur(6px);
+    }
+    .search-item {
+      padding: 8px 10px;
+      font-size: 10px;
+      color: var(--base);
+      cursor: pointer;
+      border-bottom: 1px solid var(--border);
+      letter-spacing: 0.5px;
+      line-height: 1.4;
+      transition: background 0.1s;
+    }
+    .search-item:hover { background: rgba(255,255,255,0.04); }
+    .search-item:last-child { border-bottom: none; }
+    .search-empty {
+      color: var(--dim);
+      cursor: default;
+      text-align: center;
+      letter-spacing: 2px;
+    }
+    .search-empty:hover { background: transparent; }
+    .search-tag {
+      display: inline-block;
+      font-size: 8px;
+      letter-spacing: 1.5px;
+      padding: 1px 5px;
+      margin-right: 6px;
+      border: 1px solid #4488ff;
+      color: #4488ff;
+      vertical-align: middle;
+    }
+
+    /* ── RECON SUMMARY POPUP ── */
+    .recon-summary-popup .leaflet-popup-content-wrapper {
+      background: rgba(5,5,10,0.92);
+      border: 1px solid #4488ff;
+      border-radius: 0;
+      box-shadow: 0 0 12px rgba(68,136,255,0.2);
+    }
+    .recon-summary-popup .leaflet-popup-tip {
+      background: rgba(5,5,10,0.92);
+      border: 1px solid #4488ff;
+    }
+    .recon-summary-popup .leaflet-popup-close-button {
+      color: #52526a;
+    }
+    .recon-summary-popup .leaflet-popup-close-button:hover {
+      color: #e2e2f0;
+    }
+
+    /* ── LEAFLET ZOOM OVERRIDE ── */
+    .leaflet-control-zoom { border: none !important; margin-top: 12px !important; margin-right: 12px !important; }
+    .leaflet-control-zoom a {
+      background: rgba(5,5,10,0.85) !important;
+      border: 1px solid var(--border-hi) !important;
+      color: var(--muted) !important;
+      font-size: 14px !important;
+      width: 28px !important;
+      height: 28px !important;
+      line-height: 26px !important;
+      backdrop-filter: blur(4px);
+    }
+    .leaflet-control-zoom a:hover {
+      background: rgba(5,5,10,0.95) !important;
+      border-color: var(--base) !important;
+      color: var(--bright) !important;
+    }
+
+    /* ── SCROLLBAR ── */
+    ::-webkit-scrollbar       { width: 3px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border-hi); }
+  </style>
+</head>
+<body>
+
+  <!-- TOP BAR -->
+  <div id="top-bar">
+    <button class="nav-link" id="lang-btn" data-nav-extra onclick="toggleLang()">中文</button>
+  </div>
+  <script src="nav.js"></script>
+
+  <div id="main">
+
+    <!-- LEFT: Satellite Map -->
+    <div id="map-area">
+      <div id="recon-map"></div>
+
+      <!-- Pin Form -->
+      <div id="pin-form">
+        <input type="text" id="pin-name" placeholder="LOCATION NAME...">
+        <select id="pin-type">
+          <option value="base">BASE</option>
+          <option value="port">PORT</option>
+          <option value="airport">AIRPORT</option>
+          <option value="other" selected>OTHER</option>
+        </select>
+        <div id="pin-form-btns">
+          <button onclick="cancelPin()">CANCEL</button>
+          <button class="confirm" onclick="confirmPin()">CONFIRM</button>
+        </div>
+      </div>
+
+      <!-- Location Search -->
+      <div id="search-box">
+        <input type="text" id="search-input" placeholder="SEARCH LOCATION..." autocomplete="off">
+        <div id="search-results"></div>
+      </div>
+
+      <!-- Bottom control bar -->
+      <div id="bottom-bar">
+        <button id="pin-btn">📌 PIN</button>
+        <button id="draw-btn">☐ DRAW AREA</button>
+        <div id="bounds-info">
+          N <span id="b-north">—</span>
+          S <span id="b-south">—</span>
+          E <span id="b-east">—</span>
+          W <span id="b-west">—</span>
+        </div>
+        <button id="capture-btn" disabled>📷 CAPTURE & ANALYZE</button>
+        <button id="export-sat-btn" disabled onclick="exportSatellite()">↓ EXPORT</button>
+      </div>
+    </div>
+
+    <!-- RIGHT: Analysis Panel -->
+    <div id="right-panel">
+
+      <div class="panel-header">▶ RECON ANALYSIS</div>
+
+      <!-- Model Select -->
+      <div id="model-section">
+        <div class="section-label">VISION MODEL</div>
+        <div id="model-row">
+          <div class="model-opt active" data-model="gpt">GPT-4o</div>
+          <div class="model-opt" data-model="claude">Claude</div>
+          <div class="model-opt" data-model="gemini">Gemini</div>
+          <div class="model-opt" data-model="kimi">Kimi</div>
+        </div>
+      </div>
+
+      <!-- Analysis Result -->
+      <div id="result-section">
+        <div class="no-result">— DRAW AN AREA TO ANALYZE —</div>
+      </div>
+
+      <!-- Pins -->
+      <div class="panel-header">▶ PINS</div>
+      <div id="pins-section"></div>
+
+      <!-- History -->
+      <div class="panel-header">▶ HISTORY</div>
+      <div id="history-section">
+        <div class="history-item" style="color:var(--border-hi);text-align:center;letter-spacing:3px;cursor:default">
+          — NO RECORDS —
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="config.js"></script>
+  <script>
+    // 初始化卫星地图
+    const map = L.map('recon-map', {
+      center: [35.49, 24.11],
+      zoom: 12,
+      zoomControl: false,
+      attributionControl: false
+    });
+    L.control.zoom({ position: 'topright' }).addTo(map);
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      crossOrigin: 'anonymous'
+    }).addTo(map);
+
+    // ── Location Search (Nominatim only) ──
+    const searchInput = document.getElementById('search-input');
+    const searchResults = document.getElementById('search-results');
+    let searchDebounce = null;
+
+    async function searchNominatim(query) {
+      const url = `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=5&accept-language=en`;
+      const res = await fetch(url, { headers: { 'User-Agent': 'SpatialSituationDemo/1.0' } });
+      return await res.json();
+    }
+
+    function renderSearchResults(results) {
+      searchResults.innerHTML = '';
+      if (!results.length) {
+        searchResults.innerHTML = '<div class="search-item search-empty">NO RESULTS</div>';
+        searchResults.style.display = 'block';
+        return;
+      }
+      results.forEach(place => {
+        const div = document.createElement('div');
+        div.className = 'search-item';
+        div.innerHTML = `<span class="search-tag">GEO</span> ${place.display_name.substring(0, 60)}`;
+        div.addEventListener('click', () => {
+          map.flyTo([parseFloat(place.lat), parseFloat(place.lon)], 14, { duration: 1.5 });
+          searchResults.style.display = 'none';
+          searchInput.value = '';
+        });
+        searchResults.appendChild(div);
+      });
+      searchResults.style.display = 'block';
+    }
+
+    searchInput.addEventListener('input', () => {
+      const q = searchInput.value.trim();
+      if (!q) { searchResults.style.display = 'none'; return; }
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(async () => {
+        try {
+          const results = await searchNominatim(q);
+          renderSearchResults(results);
+        } catch (e) { console.warn('Search failed:', e); }
+      }, 500);
+    });
+
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        clearTimeout(searchDebounce);
+        const q = searchInput.value.trim();
+        if (!q) return;
+        (async () => {
+          try { renderSearchResults(await searchNominatim(q)); }
+          catch (e) { renderSearchResults([]); }
+        })();
+      }
+      if (e.key === 'Escape') {
+        searchResults.style.display = 'none';
+        searchInput.value = '';
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#search-box')) searchResults.style.display = 'none';
+    });
+
+    // ═══════════════════════════════════════
+    // PIN 标注功能
+    // ═══════════════════════════════════════
+    // API 由 config.js 提供
+    const pinBtn = document.getElementById('pin-btn');
+    const pinForm = document.getElementById('pin-form');
+    let isPinMode = false;
+    let pendingPinLatLng = null;
+    let pinMarkers = {};  // id → L.marker
+
+    const PIN_COLORS = {
+      base: '#ff2233',
+      port: '#4488ff',
+      airport: '#ff6600',
+      other: '#8a8aaa',
+    };
+
+    // 切换标注模式
+    pinBtn.addEventListener('click', () => {
+      isPinMode = !isPinMode;
+      pinBtn.classList.toggle('active', isPinMode);
+      if (isPinMode) {
+        map.getContainer().style.cursor = 'crosshair';
+      } else {
+        map.getContainer().style.cursor = '';
+        pinForm.style.display = 'none';
+      }
+    });
+
+    // 点击地图放置标注
+    map.on('click', (e) => {
+      if (!isPinMode) return;
+      pendingPinLatLng = e.latlng;
+
+      // 将 pin-form 定位到点击位置
+      const point = map.latLngToContainerPoint(e.latlng);
+      pinForm.style.left = (point.x + 15) + 'px';
+      pinForm.style.top = (point.y - 20) + 'px';
+      pinForm.style.display = 'block';
+      document.getElementById('pin-name').value = '';
+      document.getElementById('pin-name').focus();
+    });
+
+    function cancelPin() {
+      pinForm.style.display = 'none';
+      pendingPinLatLng = null;
+    }
+
+    async function confirmPin() {
+      const name = document.getElementById('pin-name').value.trim();
+      if (!name) { document.getElementById('pin-name').style.borderColor = '#ff2233'; return; }
+      const pinType = document.getElementById('pin-type').value;
+
+      pinForm.style.display = 'none';
+
+      try {
+        const res = await fetch(`${API}/vision/pins`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name,
+            pin_type: pinType,
+            lat: pendingPinLatLng.lat,
+            lon: pendingPinLatLng.lng,
+          }),
+        });
+        const pin = await res.json();
+        addPinMarker(pin);
+        renderPinList();
+      } catch (e) {
+        console.error('Failed to save pin:', e);
+      }
+
+      pendingPinLatLng = null;
+    }
+
+    // 回车确认
+    document.getElementById('pin-name').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') confirmPin();
+      if (e.key === 'Escape') cancelPin();
+    });
+
+    // 在地图上添加标记
+    function addPinMarker(pin) {
+      const color = PIN_COLORS[pin.pin_type] || PIN_COLORS.other;
+      const icon = L.divIcon({
+        className: '',
+        html: `<div style="
+          width:10px;height:10px;
+          background:${color};
+          border:2px solid #ffffff;
+          border-radius:50%;
+          box-shadow:0 0 8px ${color};
+        "></div>`,
+        iconSize: [10, 10],
+        iconAnchor: [5, 5],
+      });
+      const marker = L.marker([pin.lat, pin.lon], { icon }).addTo(map);
+      marker.bindPopup(`
+        <div style="font-family:monospace;font-size:11px;color:#cccccc;background:#0f0f0f;padding:6px;border:1px solid #333">
+          <b>${pin.name}</b><br>
+          <span style="color:#555">${pin.pin_type.toUpperCase()} · ${pin.lat.toFixed(4)}, ${pin.lon.toFixed(4)}</span>
+        </div>
+      `);
+      pinMarkers[pin.id] = marker;
+    }
+
+    // 渲染右侧标注列表
+    async function renderPinList() {
+      const res = await fetch(`${API}/vision/pins`);
+      const pins = await res.json();
+      const container = document.getElementById('pins-section');
+
+      if (!pins.length) {
+        container.innerHTML = `<div class="pin-item" style="color:var(--border-hi);justify-content:center;cursor:default;letter-spacing:3px;font-size:9px">${LANG_TEXT[currentLang].noPins}</div>`;
+        return;
+      }
+
+      container.innerHTML = pins.map(p => `
+        <div class="pin-item" onclick="flyToPin('${p.id}', ${p.lat}, ${p.lon})">
+          <div class="pin-item-info">
+            <div class="pin-item-name"><span class="pin-type-tag" style="border-color:${PIN_COLORS[p.pin_type] || PIN_COLORS.other};color:${PIN_COLORS[p.pin_type] || PIN_COLORS.other}">${p.pin_type.toUpperCase()}</span>${p.name}</div>
+            <div class="pin-item-type">${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}</div>
+          </div>
+          <button class="pin-delete" onclick="event.stopPropagation();deletePin('${p.id}')">✕</button>
+        </div>
+      `).join('');
+    }
+
+    function flyToPin(id, lat, lon) {
+      map.flyTo([lat, lon], 14, { duration: 1 });
+      if (pinMarkers[id]) pinMarkers[id].openPopup();
+    }
+
+    async function deletePin(id) {
+      try {
+        await fetch(`${API}/vision/pins/${id}`, { method: 'DELETE' });
+        if (pinMarkers[id]) {
+          map.removeLayer(pinMarkers[id]);
+          delete pinMarkers[id];
+        }
+        renderPinList();
+      } catch (e) {
+        console.error('Failed to delete pin:', e);
+      }
+    }
+
+    // 页面加载时读取已有标注
+    async function loadPins() {
+      try {
+        const res = await fetch(`${API}/vision/pins`);
+        const pins = await res.json();
+        pins.forEach(addPinMarker);
+        renderPinList();
+      } catch (e) {
+        console.error('Failed to load pins:', e);
+        renderPinList();
+      }
+    }
+
+    loadPins();
+
+    // ═══════════════════════════════════════
+    // 框选功能
+    // ═══════════════════════════════════════
+    const drawBtn = document.getElementById('draw-btn');
+    const captureBtn = document.getElementById('capture-btn');
+    let isDrawMode = false;
+    let lastCleanCapture = null;  // 干净截图（无网格线）用于下载
+
+    function exportSatellite() {
+      if (!lastCleanCapture) return;
+      const link = document.createElement('a');
+      link.download = `recon-${new Date().toISOString().substring(0,19).replace(/[T:]/g,'-')}.png`;
+      link.href = lastCleanCapture;
+      link.click();
+    }
+    let drawRect = null;       // L.rectangle
+    let drawStart = null;      // 拖拽起点 latlng
+    let selectedBounds = null; // L.latLngBounds
+
+    drawBtn.addEventListener('click', () => {
+      // 退出 PIN 模式
+      if (isPinMode) {
+        isPinMode = false;
+        pinBtn.classList.remove('active');
+        pinForm.style.display = 'none';
+      }
+
+      isDrawMode = !isDrawMode;
+      drawBtn.classList.toggle('active', isDrawMode);
+      if (isDrawMode) {
+        map.getContainer().style.cursor = 'crosshair';
+        map.dragging.disable();
+      } else {
+        map.getContainer().style.cursor = '';
+        map.dragging.enable();
+      }
+    });
+
+    map.on('mousedown', (e) => {
+      if (!isDrawMode) return;
+      drawStart = e.latlng;
+      if (drawRect) { map.removeLayer(drawRect); drawRect = null; }
+    });
+
+    map.on('mousemove', (e) => {
+      if (!isDrawMode || !drawStart) return;
+      const bounds = L.latLngBounds(drawStart, e.latlng);
+      if (drawRect) {
+        drawRect.setBounds(bounds);
+      } else {
+        drawRect = L.rectangle(bounds, {
+          color: '#4488ff',
+          weight: 2,
+          fillColor: '#4488ff',
+          fillOpacity: 0.15,
+          dashArray: '6, 4',
+        }).addTo(map);
+      }
+    });
+
+    map.on('mouseup', (e) => {
+      if (!isDrawMode || !drawStart) return;
+      selectedBounds = L.latLngBounds(drawStart, e.latlng);
+      drawStart = null;
+
+      // 退出框选模式
+      isDrawMode = false;
+      drawBtn.classList.remove('active');
+      map.getContainer().style.cursor = '';
+      map.dragging.enable();
+
+      // 更新底部坐标显示
+      const b = selectedBounds;
+      document.getElementById('b-north').textContent = b.getNorth().toFixed(4);
+      document.getElementById('b-south').textContent = b.getSouth().toFixed(4);
+      document.getElementById('b-east').textContent = b.getEast().toFixed(4);
+      document.getElementById('b-west').textContent = b.getWest().toFixed(4);
+
+      // 启用截取按钮
+      captureBtn.disabled = false;
+    });
+
+    // ═══════════════════════════════════════
+    // 区域截图 + 调用分析
+    // ═══════════════════════════════════════
+    captureBtn.addEventListener('click', async () => {
+      if (!selectedBounds) return;
+
+      captureBtn.textContent = LANG_TEXT[currentLang].captureLoading;
+      captureBtn.disabled = true;
+
+      try {
+        // 截取地图卫星瓦片为 canvas
+        const mapEl = document.getElementById('recon-map');
+        const mapRect = mapEl.getBoundingClientRect();
+
+        // 将 bounds 转为像素坐标
+        const nw = map.latLngToContainerPoint(selectedBounds.getNorthWest());
+        const se = map.latLngToContainerPoint(selectedBounds.getSouthEast());
+        const x = Math.round(Math.min(nw.x, se.x));
+        const y = Math.round(Math.min(nw.y, se.y));
+        const w = Math.round(Math.abs(se.x - nw.x));
+        const h = Math.round(Math.abs(se.y - nw.y));
+
+        // 绘制完整地图到临时 canvas
+        const fullCanvas = document.createElement('canvas');
+        fullCanvas.width = Math.round(mapRect.width);
+        fullCanvas.height = Math.round(mapRect.height);
+        const fullCtx = fullCanvas.getContext('2d');
+        fullCtx.fillStyle = '#000';
+        fullCtx.fillRect(0, 0, fullCanvas.width, fullCanvas.height);
+
+        const tiles = mapEl.querySelectorAll('img.leaflet-tile');
+        tiles.forEach(img => {
+          if (!img.complete) return;
+          const r = img.getBoundingClientRect();
+          const tx = Math.round(r.left - mapRect.left);
+          const ty = Math.round(r.top - mapRect.top);
+          try {
+            fullCtx.drawImage(img, tx, ty, Math.round(r.width), Math.round(r.height));
+          } catch (e) {}
+        });
+
+        // 裁切框选区域 → 放大到 1024px → 叠加网格线
+        const TARGET_SIZE = 1024;
+        const cropCanvas = document.createElement('canvas');
+        cropCanvas.width = TARGET_SIZE;
+        cropCanvas.height = TARGET_SIZE;
+        const cropCtx = cropCanvas.getContext('2d');
+
+        // 方案2：放大到 1024×1024
+        cropCtx.drawImage(fullCanvas, x, y, w, h, 0, 0, TARGET_SIZE, TARGET_SIZE);
+
+        // 保存干净截图用于下载（网格线之前）
+        lastCleanCapture = cropCanvas.toDataURL('image/png');
+        document.getElementById('export-sat-btn').disabled = false;
+
+        // 方案1：叠加 10×10 网格线（帮助 AI 定位）
+        cropCtx.strokeStyle = 'rgba(255,255,255,0.25)';
+        cropCtx.lineWidth = 1;
+        cropCtx.font = '12px monospace';
+        cropCtx.fillStyle = 'rgba(255,255,255,0.35)';
+        const gridStep = TARGET_SIZE / 10;
+        for (let i = 1; i < 10; i++) {
+          // 竖线
+          cropCtx.beginPath();
+          cropCtx.moveTo(i * gridStep, 0);
+          cropCtx.lineTo(i * gridStep, TARGET_SIZE);
+          cropCtx.stroke();
+          // 横线
+          cropCtx.beginPath();
+          cropCtx.moveTo(0, i * gridStep);
+          cropCtx.lineTo(TARGET_SIZE, i * gridStep);
+          cropCtx.stroke();
+          // 列号（顶部）
+          cropCtx.fillText(`${i * 10}`, i * gridStep + 2, 12);
+          // 行号（左侧）
+          cropCtx.fillText(`${i * 10}`, 2, i * gridStep + 12);
+        }
+
+        const base64 = cropCanvas.toDataURL('image/jpeg', 0.9);
+
+        // 获取当前选中的模型
+        const activeModel = document.querySelector('.model-opt.active');
+        const model = activeModel ? activeModel.dataset.model : 'gpt';
+
+        // 调用后端分析接口
+        const res = await fetch(`${API}/vision/analyze`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            image: base64,
+            bounds: {
+              north: selectedBounds.getNorth(),
+              south: selectedBounds.getSouth(),
+              east: selectedBounds.getEast(),
+              west: selectedBounds.getWest(),
+            },
+            center: {
+              lat: selectedBounds.getCenter().lat,
+              lon: selectedBounds.getCenter().lng,
+            },
+            zoom: map.getZoom(),
+            model: model,
+            lang: currentLang,
+          }),
+        });
+
+        if (!res.ok) throw new Error(`API error: ${res.status}`);
+        const result = await res.json();
+        renderAnalysisResult(result);
+        loadHistory();
+
+      } catch (e) {
+        console.error('Analysis failed:', e);
+        document.getElementById('result-section').innerHTML =
+          `<div class="no-result" style="color:var(--red)">ANALYSIS FAILED: ${e.message}</div>`;
+      }
+
+      captureBtn.textContent = LANG_TEXT[currentLang].captureBtn;
+      captureBtn.disabled = false;
+    });
+
+    // ═══════════════════════════════════════
+    // 分析结果渲染
+    // ═══════════════════════════════════════
+    // ── 设施图标映射 ──
+    const FACILITY_ICONS = {
+      runway:   '🛬',
+      port:     '⚓',
+      radar:    '📡',
+      building: '🏢',
+      storage:  '🛢️',
+      vehicle:  '🚛',
+      ship:     '🚢',
+      aircraft: '✈️',
+      other:    '📍',
+    };
+
+    let facilityMarkers = [];  // A: 地图上的设施标注
+    let summaryPopup = null;   // B: 框选旁的汇总标签
+
+    function clearFacilityOverlays() {
+      facilityMarkers.forEach(m => map.removeLayer(m));
+      facilityMarkers = [];
+      if (summaryPopup) { map.removeLayer(summaryPopup); summaryPopup = null; }
+    }
+
+    function renderAnalysisResult(result) {
+      const section = document.getElementById('result-section');
+      const TL = LANG_TEXT[currentLang];
+      const facilities = (result.facilities || []).map(f =>
+        `<span class="facility-tag">${f}</span>`
+      ).join('');
+
+      const confidence = Math.round((result.confidence || 0) * 100);
+
+      section.innerHTML = `
+        <div class="result-block">
+          <div class="result-block-title">${TL.facilitiesTitle}</div>
+          <div>${facilities || `<span style="color:var(--dim)">${TL.noneDetected}</span>`}</div>
+        </div>
+        <div class="result-block">
+          <div class="result-block-title">${TL.layoutTitle}</div>
+          <div class="result-content">${result.layout || '—'}</div>
+        </div>
+        <div class="result-block">
+          <div class="result-block-title">${TL.riskTitle}</div>
+          <div class="result-content">${result.risk_assessment || '—'}</div>
+        </div>
+        <div class="result-block">
+          <div class="result-block-title">${TL.confidenceTitle}</div>
+          <div class="confidence-bar"><div class="confidence-fill" style="width:${confidence}%"></div></div>
+          <div class="confidence-label">${confidence}%</div>
+        </div>
+      `;
+
+      // 清除旧标注
+      clearFacilityOverlays();
+
+      const locations = result.locations || [];
+      const bounds = result.bounds || (selectedBounds ? {
+        north: selectedBounds.getNorth(),
+        south: selectedBounds.getSouth(),
+        east: selectedBounds.getEast(),
+        west: selectedBounds.getWest(),
+      } : null);
+
+      if (!bounds || !locations.length) return;
+
+      const north = bounds.north, south = bounds.south;
+      const east = bounds.east, west = bounds.west;
+
+      // A: 在地图上画设施矩形框 + 文字标签
+      const ICON_COLORS = {
+        runway: '#00ff88', port: '#4488ff', radar: '#ff4444',
+        building: '#ffaa00', storage: '#ff6600', vehicle: '#44ddff',
+        ship: '#4488ff', aircraft: '#00ffcc', other: '#8a8aaa',
+      };
+
+      locations.forEach(loc => {
+        const centerLat = south + (north - south) * (100 - loc.y) / 100;
+        const centerLon = west + (east - west) * loc.x / 100;
+        const halfH = (north - south) * (loc.h || 4) / 200;
+        const halfW = (east - west) * (loc.w || 4) / 200;
+        const emoji = FACILITY_ICONS[loc.icon] || FACILITY_ICONS.other;
+        const color = ICON_COLORS[loc.icon] || ICON_COLORS.other;
+
+        // 矩形框
+        const rect = window.L.rectangle(
+          [[centerLat - halfH, centerLon - halfW], [centerLat + halfH, centerLon + halfW]],
+          {
+            color: color,
+            weight: 1.5,
+            fillColor: color,
+            fillOpacity: 0.08,
+            dashArray: '4, 3',
+            interactive: true,
+          }
+        ).addTo(map);
+
+        rect.bindPopup(`
+          <div style="font-family:monospace;font-size:11px;color:#ccc;background:#0f0f0f;padding:6px;border:1px solid #333">
+            <b>${emoji} ${loc.name}</b><br>
+            <span style="color:#555">${centerLat.toFixed(4)}, ${centerLon.toFixed(4)}</span>
+          </div>
+        `);
+        facilityMarkers.push(rect);
+
+        // 文字标签（在矩形框上方）
+        const label = window.L.marker([centerLat + halfH, centerLon - halfW], {
+          icon: window.L.divIcon({
+            className: '',
+            html: `<div style="
+              background:rgba(5,5,10,0.88);
+              border:1px solid ${color};
+              color:${color};
+              font-size:9px;
+              padding:1px 5px;
+              white-space:nowrap;
+              font-family:'Courier New',monospace;
+              letter-spacing:0.5px;
+              transform:translateY(-100%);
+            ">${emoji} ${loc.name}</div>`,
+            iconSize: null,
+            iconAnchor: [0, 0],
+          }),
+          interactive: false,
+        }).addTo(map);
+        facilityMarkers.push(label);
+      });
+
+      // B: 框选右上角放汇总标签
+      const summaryHtml = locations.map(loc => {
+        const emoji = FACILITY_ICONS[loc.icon] || FACILITY_ICONS.other;
+        return `${emoji} ${loc.name}`;
+      }).join('<br>');
+
+      summaryPopup = window.L.popup({
+        closeButton: true,
+        autoClose: false,
+        closeOnClick: false,
+        className: 'recon-summary-popup',
+        offset: [10, 0],
+      })
+        .setLatLng([north, east])
+        .setContent(`
+          <div style="font-family:'Courier New',monospace;font-size:10px;color:#e2e2f0;letter-spacing:0.5px;line-height:1.8">
+            <div style="color:#4488ff;font-size:8px;letter-spacing:2px;margin-bottom:4px">${currentLang === 'zh' ? '📋 识别结果' : '📋 DETECTED'}</div>
+            ${summaryHtml}
+          </div>
+        `)
+        .addTo(map);
+    }
+
+    // ═══════════════════════════════════════
+    // 历史记录
+    // ═══════════════════════════════════════
+    async function loadHistory() {
+      try {
+        const res = await fetch(`${API}/vision/history`);
+        const records = await res.json();
+        const container = document.getElementById('history-section');
+
+        if (!records.length) {
+          container.innerHTML = `<div class="history-item" style="color:var(--border-hi);text-align:center;letter-spacing:3px;cursor:default">${LANG_TEXT[currentLang].noHistory}</div>`;
+          return;
+        }
+
+        container.innerHTML = records.map(r => `
+          <div class="history-item" onclick="loadHistoryRecord('${r.id}')">
+            <div style="flex:1">
+              <div>${r.id}</div>
+              <div class="history-time">${(r.timestamp || '').substring(0, 16)}</div>
+            </div>
+            <button class="pin-delete" onclick="event.stopPropagation();window.location.href='terrain.html?recon=${r.id}'" title="3D 查看" style="color:var(--blue)">⬡</button>
+            <button class="pin-delete" onclick="event.stopPropagation();deleteHistory('${r.id}')">✕</button>
+          </div>
+        `).join('');
+      } catch (e) {
+        console.warn('Failed to load history:', e);
+      }
+    }
+
+    async function loadHistoryRecord(id) {
+      try {
+        const res = await fetch(`${API}/vision/history/${id}`);
+        const result = await res.json();
+        renderAnalysisResult(result);
+
+        // 飞到该区域
+        if (result.bounds) {
+          const b = result.bounds;
+          const bounds = L.latLngBounds([b.south, b.west], [b.north, b.east]);
+          map.fitBounds(bounds);
+
+          // 画框
+          if (drawRect) map.removeLayer(drawRect);
+          drawRect = L.rectangle(bounds, {
+            color: '#4488ff', weight: 2,
+            fillColor: '#4488ff', fillOpacity: 0.15, dashArray: '6, 4',
+          }).addTo(map);
+        }
+      } catch (e) {
+        console.warn('Failed to load record:', e);
+      }
+    }
+
+    async function deleteHistory(id) {
+      try {
+        await fetch(`${API}/vision/history/${id}`, { method: 'DELETE' });
+        loadHistory();
+      } catch (e) {
+        console.warn('Failed to delete record:', e);
+      }
+    }
+
+    // 模型选择交互
+    document.querySelectorAll('.model-opt').forEach(opt => {
+      opt.addEventListener('click', () => {
+        if (opt.classList.contains('disabled')) return;
+        document.querySelectorAll('.model-opt').forEach(o => o.classList.remove('active'));
+        opt.classList.add('active');
+      });
+    });
+
+    loadHistory();
+
+    // ═══════════════════════════════════════
+    // 中英文切换
+    // ═══════════════════════════════════════
+    let currentLang = 'zh';
+
+    const LANG_TEXT = {
+      en: {
+        btnLabel: '中文',
+        panelHeader: '▶ RECON ANALYSIS',
+        modelLabel: 'VISION MODEL',
+        noResult: '— DRAW AN AREA TO ANALYZE —',
+        pinsHeader: '▶ PINS',
+        historyHeader: '▶ HISTORY',
+        noHistory: '— NO RECORDS —',
+        noPins: '— NO PINS —',
+        pinBtn: '📌 PIN',
+        drawBtn: '☐ DRAW AREA',
+        captureBtn: '📷 CAPTURE & ANALYZE',
+        captureLoading: '⏳ ANALYZING...',
+        searchPlaceholder: 'SEARCH LOCATION...',
+        pinNamePlaceholder: 'LOCATION NAME...',
+        pinCancel: 'CANCEL',
+        pinConfirm: 'CONFIRM',
+        facilitiesTitle: 'FACILITIES IDENTIFIED',
+        layoutTitle: 'LAYOUT ANALYSIS',
+        riskTitle: 'RISK ASSESSMENT',
+        confidenceTitle: 'CONFIDENCE',
+        noneDetected: 'NONE DETECTED',
+      },
+      zh: {
+        btnLabel: 'English',
+        panelHeader: '▶ 侦察分析',
+        modelLabel: '视觉模型',
+        noResult: '— 框选区域后开始分析 —',
+        pinsHeader: '▶ 标注点',
+        historyHeader: '▶ 历史记录',
+        noHistory: '— 暂无记录 —',
+        noPins: '— 暂无标注 —',
+        pinBtn: '📌 标注',
+        drawBtn: '☐ 框选',
+        captureBtn: '📷 截取并分析',
+        captureLoading: '⏳ 分析中...',
+        searchPlaceholder: '搜索位置...',
+        pinNamePlaceholder: '位置名称...',
+        pinCancel: '取消',
+        pinConfirm: '确认',
+        facilitiesTitle: '识别设施',
+        layoutTitle: '布局分析',
+        riskTitle: '风险评估',
+        confidenceTitle: '置信度',
+        noneDetected: '未检测到设施',
+      }
+    };
+
+    function toggleLang() {
+      currentLang = currentLang === 'en' ? 'zh' : 'en';
+      applyLang();
+    }
+
+    function applyLang() {
+      const L = LANG_TEXT[currentLang];
+      document.getElementById('lang-btn').textContent = L.btnLabel;
+
+      // 右侧面板标题
+      const headers = document.querySelectorAll('.panel-header');
+      if (headers[0]) headers[0].textContent = L.panelHeader;
+      if (headers[1]) headers[1].textContent = L.pinsHeader;
+      if (headers[2]) headers[2].textContent = L.historyHeader;
+
+      // 模型标签
+      document.querySelector('.section-label').textContent = L.modelLabel;
+
+      // 按钮
+      document.getElementById('pin-btn').textContent = L.pinBtn;
+      document.getElementById('draw-btn').textContent = L.drawBtn;
+      if (!captureBtn.disabled || captureBtn.textContent.includes('ANALYZE') || captureBtn.textContent.includes('分析')) {
+        captureBtn.textContent = L.captureBtn;
+      }
+
+      // 搜索框
+      document.getElementById('search-input').placeholder = L.searchPlaceholder;
+
+      // PIN 表单
+      document.getElementById('pin-name').placeholder = L.pinNamePlaceholder;
+      const formBtns = document.querySelectorAll('#pin-form-btns button');
+      if (formBtns[0]) formBtns[0].textContent = L.pinCancel;
+      if (formBtns[1]) formBtns[1].textContent = L.pinConfirm;
+
+      // 空状态文字
+      const noResult = document.querySelector('#result-section .no-result');
+      if (noResult) noResult.textContent = L.noResult;
+
+      renderPinList();
+      loadHistory();
+    }
+
+    // 页面加载时应用默认语言
+    applyLang();
+  </script>
+</body>
+</html>

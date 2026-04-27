@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Environment
+.env
+.DS_Store
+.vscode/
+.idea/
+.claude/
+
+# Dependencies
+node_modules/
+
+# Logs & temp
+*.log
+*.tmp
+
+# Build
+dist/
+build/
+
+# Database
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
+
+# Generated data (keep structure, ignore contents)
+backend/data/recon/recon_*.json
+backend/data/videos/
+backend/data/students.json
+
+# OS
+Thumbs.db
+Desktop.ini
